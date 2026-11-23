@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# FormaTech : variables d'environnement (seul .env.example est commité)
+.env*
+!.env.example
+
+# client Prisma généré
+/src/app/generated/prisma
