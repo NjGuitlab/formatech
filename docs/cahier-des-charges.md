@@ -421,7 +421,7 @@ flowchart LR
 
 # 6. User stories et critères d'acceptation
 
-L'équipe étant composée de trois membres, le backlog comporte 16 user stories afin de couvrir les principaux parcours fonctionnels, dont les quiz et les examens blancs.
+L'équipe étant composée de trois membres, le backlog comporte 20 user stories afin de couvrir les principaux parcours fonctionnels, dont les quiz et les examens blancs.
 
 ## 6.1 Backlog priorisé — MoSCoW
 
@@ -521,7 +521,7 @@ L'équipe étant composée de trois membres, le backlog comporte 16 user stories
 - UC-08 : annuler un abonnement.
 - UC-09 : demander un remboursement.
 - UC-10 : mettre à jour le moyen de paiement (extension de « Gérer son abonnement »).
-- UC-10 : publier une conférence.
+- UC-11 : publier une conférence.
 
 # 7. Règles métier
 
