@@ -1,0 +1,597 @@
+// FormaTech — schema Prisma V2 (version consolidée)
+// Stack : Prisma 7 + PostgreSQL (Neon)
+// La connexion DATABASE_URL est configurée dans prisma7.config.ts.
+//
+// IMPORTANT (post-génération de migration avec --create-only) :
+// Ajouter manuellement dans migration.sql :
+// 1. Contrainte XOR sur Question (certificationId vs topicId)
+// 2. Index unique partiel sur MentoringBooking (mentoringSlotId) WHERE status IN ('PENDING', 'CONFIRMED')
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// -----------------------------------------------------------------------------
+// ENUMS
+// -----------------------------------------------------------------------------
+
+enum UserRole {
+  USER
+  ADMIN
+  INSTRUCTOR
+}
+
+enum ProductType {
+  EXAM
+  QUIZ
+  QUIZ_PACK
+  MENTORING
+  CONFERENCE
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum Audience {
+  STUDENT
+  ENTERPRISE
+}
+
+enum ConferenceParticipationStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+}
+
+enum MentoringSlotStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+  UNAVAILABLE
+}
+
+enum MentoringBookingStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
+}
+
+enum SubscriptionStatus {
+  INCOMPLETE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+}
+
+enum AccessSourceType {
+  PURCHASE
+  SUBSCRIPTION
+  ADMIN_GRANT
+}
+
+// -----------------------------------------------------------------------------
+// UTILISATEURS
+// -----------------------------------------------------------------------------
+
+model User {
+  id        String    @id @default(cuid())
+  clerkId   String    @unique
+  email     String    @unique
+  firstName String
+  lastName  String
+  role      UserRole  @default(USER)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime? // Soft delete pour conformité Loi 25 / RGPD
+
+  orders                   Order[]
+  subscriptions            Subscription[]
+  quizAttempts             QuizAttempt[]
+  examAttempts             ExamAttempt[]
+  conferenceParticipations ConferenceParticipation[]
+  mentoringBookings        MentoringBooking[]
+
+  // Produits et services créés/proposés par un formateur.
+  conferencesHosted Conference[]    @relation("ConferenceInstructor")
+  mentoringSlots    MentoringSlot[] @relation("MentorSlots")
+
+  accessGrants AccessGrant[]
+
+  @@index([deletedAt])
+}
+
+// -----------------------------------------------------------------------------
+// CATALOGUE : UN PRODUIT COMMERCIAL, UNE FICHE SPÉCIALISÉE
+// -----------------------------------------------------------------------------
+
+model Product {
+  id                String        @id @default(cuid())
+  slug              String        @unique
+  name              String
+  description       String
+  type              ProductType
+  priceCents        Int
+  status            ProductStatus @default(DRAFT)
+  isPremiumIncluded Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  // Relations 1–1 vers les fiches spécialisées.
+  // Une seule de ces relations doit être renseignée selon Product.type.
+  exam          Exam?
+  quiz          Quiz?
+  quizPack      QuizPack?
+  conference    Conference?
+  mentoringSlot MentoringSlot?
+
+  orderItems   OrderItem[]
+  accessGrants AccessGrant[]
+
+  @@index([type, status])
+  @@index([status])
+}
+
+model Exam {
+  id               String  @id @default(cuid())
+  productId        String  @unique
+  certificationId  String
+  durationMinutes  Int
+  passingScore     Int
+  totalQuestions   Int
+  shuffleQuestions Boolean @default(false)
+  active           Boolean @default(false)
+
+  product       Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  certification Certification  @relation(fields: [certificationId], references: [id], onDelete: Restrict)
+  questions     ExamQuestion[]
+  attempts      ExamAttempt[]
+
+  @@index([certificationId])
+}
+
+model Quiz {
+  id             String  @id @default(cuid())
+  productId      String  @unique
+  topicId        String
+  description    String
+  totalQuestions Int
+  active         Boolean @default(false)
+
+  product   Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  topic     Topic          @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+
+  // Un quiz peut faire partie de plusieurs packs.
+  packItems QuizPackItem[]
+
+  @@index([topicId])
+  @@index([active])
+}
+
+model QuizPack {
+  id          String @id @default(cuid())
+  productId   String @unique
+  description String
+
+  product Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quizzes QuizPackItem[]
+}
+
+model QuizPackItem {
+  id         String @id @default(cuid())
+  quizPackId String
+  quizId     String
+  position   Int
+
+  quizPack QuizPack @relation(fields: [quizPackId], references: [id], onDelete: Cascade)
+  quiz     Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@unique([quizPackId, quizId])
+  @@unique([quizPackId, position])
+  @@index([quizId])
+}
+
+// -----------------------------------------------------------------------------
+// RÉFÉRENTIELS PÉDAGOGIQUES
+// -----------------------------------------------------------------------------
+
+model Certification {
+  id        String     @id @default(cuid())
+  code      String     @unique
+  name      String
+  exams     Exam[]
+  questions Question[]
+}
+
+model Topic {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  quizzes   Quiz[]
+  questions Question[]
+}
+
+// -----------------------------------------------------------------------------
+// BANQUE DE QUESTIONS ET RÉPONSES
+// -----------------------------------------------------------------------------
+
+model Question {
+  id              String       @id @default(cuid())
+  certificationId String?      // Renseigné uniquement pour une question d'Examen
+  topicId         String?      // Renseigné uniquement pour une question de Quiz
+  prompt          String
+  explanation     String
+  questionType    QuestionType @default(SINGLE_CHOICE)
+  difficulty      Difficulty   @default(MEDIUM)
+  active          Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  certification Certification? @relation(fields: [certificationId], references: [id], onDelete: Restrict)
+  topic         Topic?         @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  answerOptions AnswerOption[]
+  quizLinks     QuizQuestion[]
+  examLinks     ExamQuestion[]
+
+  quizAttemptAnswers QuizAttemptAnswer[]
+  examAttemptAnswers ExamAttemptAnswer[]
+
+  @@index([topicId, active])
+  @@index([certificationId, active])
+}
+
+model AnswerOption {
+  id         String  @id @default(cuid())
+  questionId String
+  label      String
+  isCorrect  Boolean @default(false)
+  position   Int
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  selectedInQuizAnswers QuizAttemptAnswer[] @relation("QuizSelectedOption")
+  selectedInExamAnswers ExamAttemptAnswer[] @relation("ExamSelectedOption")
+
+  @@unique([questionId, position])
+  @@index([questionId])
+}
+
+// Association ordonnée entre un quiz et ses questions.
+model QuizQuestion {
+  id         String @id @default(cuid())
+  quizId     String
+  questionId String
+  position   Int
+
+  quiz     Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([quizId, questionId])
+  @@unique([quizId, position])
+  @@index([questionId])
+}
+
+// Association ordonnée entre un examen et ses questions.
+model ExamQuestion {
+  id         String @id @default(cuid())
+  examId     String
+  questionId String
+  position   Int
+
+  exam     Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([examId, questionId])
+  @@unique([examId, position])
+  @@index([questionId])
+}
+
+// -----------------------------------------------------------------------------
+// TENTATIVES DE QUIZ ET D'EXAMEN
+// -----------------------------------------------------------------------------
+
+model QuizAttempt {
+  id             String        @id @default(cuid())
+  userId         String
+  quizId         String
+  status         AttemptStatus @default(IN_PROGRESS)
+  score          Float?
+  totalQuestions Int
+  startedAt      DateTime      @default(now())
+  completedAt    DateTime?
+
+  user    User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  quiz    Quiz                @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  answers QuizAttemptAnswer[]
+
+  @@index([userId, startedAt])
+  @@index([quizId])
+}
+
+model QuizAttemptAnswer {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String?
+  isCorrect        Boolean?
+  position         Int
+
+  attempt        QuizAttempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question      @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  // Restrict préserve l'historique : on désactive une question, on ne supprime pas une option répondue.
+  selectedOption AnswerOption? @relation("QuizSelectedOption", fields: [selectedOptionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, questionId])
+  @@unique([attemptId, position])
+  @@index([questionId])
+}
+
+model ExamAttempt {
+  id             String        @id @default(cuid())
+  userId         String
+  examId         String
+  status         AttemptStatus @default(IN_PROGRESS)
+  score          Float?
+  totalQuestions Int
+  startedAt      DateTime      @default(now())
+  completedAt    DateTime?
+
+  user    User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+  exam    Exam                @relation(fields: [examId], references: [id], onDelete: Restrict)
+  answers ExamAttemptAnswer[]
+
+  @@index([userId, startedAt])
+  @@index([examId])
+}
+
+model ExamAttemptAnswer {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String?
+  isCorrect        Boolean?
+  position         Int
+
+  attempt        ExamAttempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question      @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  // Restrict préserve l'historique : on désactive une question, on ne supprime pas une option répondue.
+  selectedOption AnswerOption? @relation("ExamSelectedOption", fields: [selectedOptionId], references: [id], onDelete: Restrict)
+
+  @@unique([attemptId, questionId])
+  @@unique([attemptId, position])
+  @@index([questionId])
+}
+
+// -----------------------------------------------------------------------------
+// CONFÉRENCES
+// -----------------------------------------------------------------------------
+
+model Conference {
+  id              String   @id @default(cuid())
+  productId       String   @unique
+  instructorId    String
+  audience        Audience
+  startsAt        DateTime
+  durationMinutes Int
+  maxParticipants Int?
+  location        String?
+
+  product        Product                   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  instructor     User                      @relation("ConferenceInstructor", fields: [instructorId], references: [id], onDelete: Restrict)
+  participations ConferenceParticipation[]
+
+  @@index([instructorId])
+  @@index([startsAt])
+  @@index([audience])
+}
+
+model ConferenceParticipation {
+  id           String                        @id @default(cuid())
+  userId       String
+  conferenceId String
+  orderItemId  String?                       @unique
+  status       ConferenceParticipationStatus @default(PENDING)
+  registeredAt DateTime                      @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Restrict)
+  conference Conference @relation(fields: [conferenceId], references: [id], onDelete: Restrict)
+  orderItem  OrderItem? @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, conferenceId])
+  @@index([conferenceId, status])
+}
+
+// -----------------------------------------------------------------------------
+// MENTORAT
+// -----------------------------------------------------------------------------
+
+model MentoringSlot {
+  id              String              @id @default(cuid())
+  productId       String              @unique
+  mentorId        String
+  startsAt        DateTime
+  durationMinutes Int
+  status          MentoringSlotStatus @default(AVAILABLE)
+
+  product  Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mentor   User               @relation("MentorSlots", fields: [mentorId], references: [id], onDelete: Restrict)
+  bookings MentoringBooking[] // Relation 1-N : conserve l'historique si un créneau est annulé puis réservé à nouveau
+
+  @@index([mentorId, startsAt])
+  @@index([status, startsAt])
+}
+
+model MentoringBooking {
+  id              String                 @id @default(cuid())
+  userId          String
+  mentoringSlotId String                 // Unicité des réservations actives gérée par index partiel SQL
+  orderItemId     String?                @unique
+  status          MentoringBookingStatus @default(PENDING)
+  reservedUntil   DateTime?
+  createdAt       DateTime               @default(now())
+  confirmedAt     DateTime?
+
+  user      User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  slot      MentoringSlot @relation(fields: [mentoringSlotId], references: [id], onDelete: Restrict)
+  orderItem OrderItem?    @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+
+  @@index([mentoringSlotId, status])
+  @@index([userId, createdAt])
+  @@index([status, reservedUntil])
+}
+
+// -----------------------------------------------------------------------------
+// COMMANDES, LIGNES, ABONNEMENTS ET REMBOURSEMENTS
+// -----------------------------------------------------------------------------
+
+model Order {
+  id              String      @id @default(cuid())
+  userId          String
+  status          OrderStatus @default(PENDING)
+  currency        String      @default("CAD")
+  subtotalCents   Int
+  discountCents   Int         @default(0)
+  tpsCents        Int
+  tvqCents        Int
+  totalCents      Int
+  stripeSessionId String?     @unique
+  createdAt       DateTime    @default(now())
+  paidAt          DateTime?
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items   OrderItem[]
+  refunds Refund[]
+
+  @@index([userId, createdAt])
+  @@index([status])
+}
+
+model OrderItem {
+  id             String @id @default(cuid())
+  orderId        String
+  productId      String
+  productName    String
+  unitPriceCents Int
+  quantity       Int    @default(1)
+  subtotalCents  Int
+
+  order                   Order                    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product                 Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  mentoringBooking        MentoringBooking?
+  conferenceParticipation ConferenceParticipation?
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String
+  stripeCustomerId     String?            @unique
+  stripeSubscriptionId String             @unique
+  status               SubscriptionStatus
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  gracePeriodEnd       DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+}
+
+model Refund {
+  id             String       @id @default(cuid())
+  orderId        String
+  amountCents    Int
+  status         RefundStatus @default(PENDING)
+  reason         String?
+  stripeRefundId String?      @unique
+  createdAt      DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+}
+
+model WebhookEvent {
+  id          String        @id // Identifiant unique de l'événement Stripe (evt_...)
+  type        String
+  processedAt DateTime?
+  status      WebhookStatus @default(RECEIVED)
+  createdAt   DateTime      @default(now())
+
+  @@index([status, createdAt])
+}
+
+// -----------------------------------------------------------------------------
+// DROITS D'ACCÈS
+// -----------------------------------------------------------------------------
+
+model AccessGrant {
+  id         String           @id @default(cuid())
+  userId     String
+  productId  String
+  sourceType AccessSourceType
+  sourceId   String?
+  validUntil DateTime?
+  createdAt  DateTime         @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([userId, productId, validUntil])
+  @@index([productId])
+  @@index([validUntil])
+}

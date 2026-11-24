@@ -46,3 +46,5 @@ next-env.d.ts
 
 # client Prisma généré
 /src/app/generated/prisma
+
+/src/generated/prisma
