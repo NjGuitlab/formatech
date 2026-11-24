@@ -537,7 +537,7 @@ model OrderItem {
 model Subscription {
   id                   String             @id @default(cuid())
   userId               String
-  stripeCustomerId     String?            @unique
+  stripeCustomerId     String?
   stripeSubscriptionId String             @unique
   status               SubscriptionStatus
   currentPeriodStart   DateTime
@@ -549,6 +549,7 @@ model Subscription {
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@index([userId, status])
+  @@index([stripeCustomerId])
 }
 
 model Refund {
