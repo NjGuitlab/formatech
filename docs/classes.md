@@ -1,6 +1,6 @@
 # FormaTech — Diagramme de classes
 
-Ce diagramme correspond au schéma `prisma/schema.prisma` (26 modèles, 15 énumérations). Les montants sont des entiers en cents, les statuts sont des énumérations. Il est décrit en détail dans la section 9 du [cahier des charges](cahier-des-charges.md).
+Ce diagramme correspond au schéma `prisma/schema.prisma` (29 modèles, 15 énumérations). Les montants sont des entiers en cents, les statuts sont des énumérations. Il est décrit en détail dans la section 9 du [cahier des charges](cahier-des-charges.md).
 
 Conventions : losange plein = composition (`onDelete: Cascade`) ; trait simple = association (`Restrict` ou `SetNull`) ; flèche pointillée = la classe utilise l'énumération.
 
@@ -162,6 +162,7 @@ class Conference {
   +Int durationMinutes
   +Int? maxParticipants
   +String? location
+  +Int seatsTaken = 0
 }
 class ConferenceParticipation {
   +String id «PK»
@@ -208,6 +209,7 @@ class Order {
   +String? stripeSessionId «unique»
   +DateTime createdAt
   +DateTime? paidAt
+  +DateTime? reservedUntil
 }
 class OrderItem {
   +String id «PK»
@@ -244,6 +246,36 @@ class WebhookEvent {
   +String type
   +DateTime? processedAt
   +WebhookStatus status = RECEIVED
+  +DateTime createdAt
+}
+%% ============================================================
+%% PANIER
+%% ============================================================
+class Cart {
+  +String id «PK»
+  +String userId «FK, unique»
+  +DateTime createdAt
+  +DateTime updatedAt
+}
+class CartItem {
+  +String id «PK»
+  +String cartId «FK»
+  +String productId «FK»
+  +Int quantity = 1
+  +DateTime addedAt
+}
+%% ============================================================
+%% PLANS D'ABONNEMENT
+%% ============================================================
+class Plan {
+  +String id «PK»
+  +String slug «unique»
+  +String name
+  +String description
+  +String[] features
+  +Int monthlyPriceCents
+  +Boolean active = true
+  +Int position = 0
   +DateTime createdAt
 }
 %% ============================================================
@@ -409,6 +441,10 @@ Order "1" *-- "1..*" OrderItem
 Product "1" -- "0..*" OrderItem
 Order "1" -- "0..*" Refund
 User "1" -- "0..*" Subscription
+%% Panier
+User "1" *-- "0..1" Cart
+Cart "1" *-- "0..*" CartItem
+Product "1" *-- "0..*" CartItem
 %% Accès
 User "1" -- "0..*" AccessGrant
 Product "1" -- "0..*" AccessGrant

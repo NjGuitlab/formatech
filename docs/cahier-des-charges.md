@@ -578,7 +578,7 @@ Le modèle de données correspond au schéma Prisma V2 consolidé (prisma/schema
 - Les commandes figent le nom et le prix du produit au moment de l'achat (productName, unitPriceCents, subtotalCents dans OrderItem).
 - Les rôles, types et statuts sont des énumérations Prisma (section 9.3).
 - Les identifiants Stripe (stripeSessionId, stripeSubscriptionId, stripeRefundId) sont uniques lorsqu'ils sont présents.
-- Suppression en cascade (Cascade) pour les éléments qui n'existent pas sans leur parent : fiche spécialisée d'un produit, lignes de commande, options de réponse, associations ordonnées et réponses de tentative.
+- Suppression en cascade (Cascade) pour les éléments qui n'existent pas sans leur parent : fiche spécialisée d'un produit, lignes de commande, options de réponse, associations ordonnées, réponses de tentative, ainsi que le panier et ses lignes (donnée temporaire, supprimée avec l'utilisateur ou le produit).
 - Suppression bloquée (Restrict) pour préserver l'historique : utilisateurs, commandes, remboursements, tentatives, référentiels et questions déjà utilisées. Le lien facultatif vers une ligne de commande passe à NULL (SetNull) si la ligne disparaît.
 - Les utilisateurs sont désactivés par suppression logique (deletedAt) pour la conformité à la Loi 25 et au RGPD. Les commandes et remboursements ne sont jamais supprimés physiquement.
 - Les événements webhook sont enregistrés avec leur identifiant Stripe unique afin d'empêcher le double traitement.
@@ -606,16 +606,19 @@ Le symbole ? désigne un champ facultatif.
 | QuizAttemptAnswer       | Réponse donnée pendant une tentative de quiz : id, attemptId, questionId, selectedOptionId?, isCorrect?, position.                                                                               |
 | ExamAttempt             | Tentative d'examen blanc : id, userId, examId, status (AttemptStatus), score?, totalQuestions, startedAt, completedAt?.                                                                          |
 | ExamAttemptAnswer       | Réponse donnée pendant une tentative d'examen : id, attemptId, questionId, selectedOptionId?, isCorrect?, position.                                                                              |
-| Conference              | Fiche conférence : id, productId (unique), instructorId, audience (Audience), startsAt, durationMinutes, maxParticipants?, location?.                                                            |
+| Conference              | Fiche conférence : id, productId (unique), instructorId, audience (Audience), startsAt, durationMinutes, maxParticipants?, location?, seatsTaken (0 par défaut, places réservées ou vendues). |
 | ConferenceParticipation | Inscription à une conférence : id, userId, conferenceId, orderItemId? (unique), status, registeredAt.                                                                                            |
 | MentoringSlot           | Créneau de mentorat : id, productId (unique), mentorId, startsAt, durationMinutes, status (MentoringSlotStatus).                                                                                 |
 | MentoringBooking        | Réservation d'un créneau : id, userId, mentoringSlotId, orderItemId? (unique), status, reservedUntil?, createdAt, confirmedAt?.                                                                  |
-| Order                   | Commande : id, userId, status (OrderStatus), currency (CAD), subtotalCents, discountCents, tpsCents, tvqCents, totalCents, stripeSessionId? (unique), createdAt, paidAt?.                        |
+| Order                   | Commande : id, userId, status (OrderStatus), currency (CAD), subtotalCents, discountCents, tpsCents, tvqCents, totalCents, stripeSessionId? (unique), createdAt, paidAt?, reservedUntil? (fin de la réservation des places). |
 | OrderItem               | Ligne de commande figée : id, orderId, productId, productName, unitPriceCents, quantity, subtotalCents.                                                                                          |
 | Subscription            | Abonnement Stripe : id, userId, stripeCustomerId?, stripeSubscriptionId (unique), status, currentPeriodStart, currentPeriodEnd, gracePeriodEnd?, createdAt, updatedAt.                           |
 | Refund                  | Remboursement : id, orderId, amountCents, status (RefundStatus), reason?, stripeRefundId? (unique), createdAt.                                                                                   |
 | WebhookEvent            | Journal des événements Stripe : id (identifiant evt\_… de Stripe), type, processedAt?, status (WebhookStatus), createdAt.                                                                        |
 | AccessGrant             | Droit d'accès : id, userId, productId, sourceType (AccessSourceType), sourceId?, validUntil?, createdAt.                                                                                         |
+| Cart                    | Panier persistant, un par utilisateur ; ne contient aucun prix (RM-02) : id, userId (unique), createdAt, updatedAt. |
+| CartItem                | Ligne de panier : id, cartId, productId, quantity (1 par défaut), addedAt. Un produit n'apparaît qu'une fois par panier. |
+| Plan                    | Plan d'abonnement affiché sur la page de tarifs : id, slug (unique), name, description, features (liste), monthlyPriceCents, active, position, createdAt. |
 
 ### 9.2.1 Catalogue commercial
 
@@ -671,7 +674,7 @@ Order et OrderItem enregistrent les achats et figent le nom et le prix au moment
 
 ## 9.4 Diagramme de classes
 
-Le diagramme représente les 26 modèles, les 15 énumérations et leurs relations. Conventions de lecture :
+Le diagramme représente les 29 modèles, les 15 énumérations et leurs relations. Conventions de lecture :
 
 - Losange plein (composition) : suppression en cascade (onDelete: Cascade).
 - Trait simple (association) : suppression bloquée (Restrict) ou mise à NULL (SetNull).
@@ -836,6 +839,7 @@ class Conference {
   +Int durationMinutes
   +Int? maxParticipants
   +String? location
+  +Int seatsTaken = 0
 }
 class ConferenceParticipation {
   +String id «PK»
@@ -882,6 +886,7 @@ class Order {
   +String? stripeSessionId «unique»
   +DateTime createdAt
   +DateTime? paidAt
+  +DateTime? reservedUntil
 }
 class OrderItem {
   +String id «PK»
@@ -918,6 +923,36 @@ class WebhookEvent {
   +String type
   +DateTime? processedAt
   +WebhookStatus status = RECEIVED
+  +DateTime createdAt
+}
+%% ============================================================
+%% PANIER
+%% ============================================================
+class Cart {
+  +String id «PK»
+  +String userId «FK, unique»
+  +DateTime createdAt
+  +DateTime updatedAt
+}
+class CartItem {
+  +String id «PK»
+  +String cartId «FK»
+  +String productId «FK»
+  +Int quantity = 1
+  +DateTime addedAt
+}
+%% ============================================================
+%% PLANS D'ABONNEMENT
+%% ============================================================
+class Plan {
+  +String id «PK»
+  +String slug «unique»
+  +String name
+  +String description
+  +String[] features
+  +Int monthlyPriceCents
+  +Boolean active = true
+  +Int position = 0
   +DateTime createdAt
 }
 %% ============================================================
@@ -1083,6 +1118,10 @@ Order "1" *-- "1..*" OrderItem
 Product "1" -- "0..*" OrderItem
 Order "1" -- "0..*" Refund
 User "1" -- "0..*" Subscription
+%% Panier
+User "1" *-- "0..1" Cart
+Cart "1" *-- "0..*" CartItem
+Product "1" *-- "0..*" CartItem
 %% Accès
 User "1" -- "0..*" AccessGrant
 Product "1" -- "0..*" AccessGrant
@@ -1159,6 +1198,9 @@ Les contraintes d'unicité et les index ci-dessous sont déclarés dans le sché
 | Refund                                              | stripeRefundId                                                                      | orderId                                                                                                                                      |
 | WebhookEvent                                        | id (evt\_… Stripe)                                                                  | (status, createdAt)                                                                                                                          |
 | AccessGrant                                         | —                                                                                   | (userId, productId, validUntil), validUntil                                                                                                  |
+| Cart                                                | userId                                                                              | —                                                                                                                                            |
+| CartItem                                            | (cartId, productId)                                                                 | productId                                                                                                                                    |
+| Plan                                                | slug                                                                                | (active, position)                                                                                                                           |
 
 ## 9.7 Vérifications et limites du modèle
 
