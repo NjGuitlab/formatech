@@ -132,6 +132,8 @@ model User {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime? // Soft delete pour conformité Loi 25 / RGPD
+  
+  cart Cart?
 
   orders                   Order[]
   subscriptions            Subscription[]
@@ -164,6 +166,8 @@ model Product {
   isPremiumIncluded Boolean       @default(false)
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
+
+  cartItems CartItem[]
 
   // Relations 1–1 vers les fiches spécialisées.
   // Une seule de ces relations doit être renseignée selon Product.type.
@@ -426,6 +430,9 @@ model Conference {
   maxParticipants Int?
   location        String?
 
+  // Places réservées ou vendues.  Modifié seulement dans une transaction.
+  seatsTaken Int @default(0)
+
   product        Product                   @relation(fields: [productId], references: [id], onDelete: Cascade)
   instructor     User                      @relation("ConferenceInstructor", fields: [instructorId], references: [id], onDelete: Restrict)
   participations ConferenceParticipation[]
@@ -507,6 +514,9 @@ model Order {
   stripeSessionId String?     @unique
   createdAt       DateTime    @default(now())
   paidAt          DateTime?
+
+  // Fin de la réservation des places
+  reservedUntil DateTime?
 
   user    User        @relation(fields: [userId], references: [id], onDelete: Restrict)
   items   OrderItem[]
@@ -596,3 +606,57 @@ model AccessGrant {
   @@index([productId])
   @@index([validUntil])
 }
+
+// -----------------------------------------------------------------------------
+// PANIER PERSISTANT (Laboratoire 2)
+// Le panier ne contient JAMAIS de prix : il est relu en base à chaque affichage (RM-02).
+// -----------------------------------------------------------------------------
+model Cart {
+id String @id @default(cuid())
+userId String @unique // un panier par utilisateur
+createdAt DateTime @default(now())
+updatedAt DateTime @updatedAt
+
+// Cascade : supprimer un utilisateur supprime son panier (donnée temporaire)
+user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+items CartItem[]
+}
+
+
+model CartItem {
+id String @id @default(cuid())
+cartId String
+productId String
+quantity Int @default(1)
+addedAt DateTime @default(now())
+
+cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+// Cascade : un produit supprimé disparaît des paniers (les commandes, elles, restent figées)
+product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+@@unique([cartId, productId]) // une seule ligne par produit dans un panier
+@@index([productId])
+}
+
+// -----------------------------------------------------------------------------
+// PLANS D'ABONNEMENT (page de tarifs)
+// -----------------------------------------------------------------------------
+model Plan {
+id String @id @default(cuid())
+slug String @unique
+name String
+description String
+
+features String[] // ce que le plan inclut, une ligne par élément
+
+monthlyPriceCents Int
+active Boolean @default(true)
+
+position Int @default(0) // ordre d'affichage
+
+createdAt DateTime @default(now())
+
+@@index([active, position])
+}
+
+
