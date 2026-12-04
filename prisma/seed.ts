@@ -366,7 +366,7 @@ async function main() {
       sourceId: commande.id,
     },
   });
-  console.log(`Seed terminé : 3 utilisateurs (admin ${admin.email}, client ${client.email}), 8 produits,
+  console.log(`Seed terminé : 3 utilisateurs (admin ${admin.email}, client ${client.email}), 17 produits,
 1 plan, 1 commande.`);
 }
 
