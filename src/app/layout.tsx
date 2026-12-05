@@ -5,7 +5,7 @@ import { EnTete } from "./en-tete";
 
 export const metadata: Metadata = {
   title: "FormaTech",
-  description: "Préparation aux certification en développment logiciel",
+  description: "Préparation aux certifications en développment logiciel",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
