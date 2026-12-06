@@ -178,3 +178,16 @@ export async function annulerCommande(prisma: PrismaClient, orderId: string): Pr
     return true;
   });
 }
+
+
+// ----------------------------------------------------------------------------
+// Lectures
+// ----------------------------------------------------------------------------
+export async function commandesDeUtilisateur(prisma: PrismaClient, userId: string) {
+  // RM-12 : seulement les commandes de CET utilisateur
+  return prisma.order.findMany({
+    where: { userId },
+    orderBy: { createdAt: "desc" },
+    include: { items: true },
+  });
+}
