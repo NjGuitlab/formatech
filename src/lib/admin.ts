@@ -17,7 +17,7 @@ export async function listerCommandes(prisma: PrismaClient, page: number) {
         paidAt: true,
         stripeSessionId: true,
         user: { select: { email: true } },
-        _count: { select: { items: true } }, // Nombre d'items par commande
+        _count: { select: { items: true } }, // Nombre de lignes dans la commande
       },
     }),
     prisma.order.count(),
@@ -25,7 +25,7 @@ export async function listerCommandes(prisma: PrismaClient, page: number) {
   return { commandes, pages: Math.max(1, Math.ceil(total / PAR_PAGE)) };
 }
 
-// Fonction pour lister les produits
+// Fonction pour une liste paginée de produits
 export async function listerProduits(prisma: PrismaClient) {
   return prisma.product.findMany({
     orderBy: [{ type: "asc" }, { name: "asc" }],
