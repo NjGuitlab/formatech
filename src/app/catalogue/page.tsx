@@ -35,19 +35,21 @@ async function ListeProduits() {
         <li key={p.id} className="rounded-lg border bg-white p-4">
           <p className="text-sm text-zinc-500">{NOMS_TYPES[p.type]}</p>
           <h2 className="text-lg font-semibold">
-            <Link href={`/catalogue/${p.slug}`}>{p.name}</Link>
+            <Link href={`/catalogue/${p.slug}`} className="hover:underline">
+              {p.name}
+            </Link>
           </h2>
           {p.priceCents === 0 ? (
             <p className="mt-2 font-medium">Gratuit</p>
           ) : (
             <p className="mt-2">
               <span className="font-medium">{dollars(p.priceCents)}</span> avant
-              taxes . {dollars(calculerTaxes(p.priceCents).totalCents)} taxes
+              taxes · {dollars(calculerTaxes(p.priceCents).totalCents)} taxes
               comprises
             </p>
           )}
           {p.isPremiumIncluded && (
-            <p className="text-sm text-emeral-700">Inclus dans Premium</p>
+            <p className="text-sm text-emerald-700">Inclus dans Premium</p>
           )}
           {p.conference?.maxParticipants != null && (
             <p className="text-sm">
