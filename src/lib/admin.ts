@@ -2,6 +2,9 @@ import type { PrismaClient } from "@/app/generated/prisma/client";
 
 const PAR_PAGE = 20; // Le nombre de commandes affichées par page
 
+// Erreur PRÉVUE, dont le message peut être montré à l'admin
+export class AdminError extends Error {}
+
 // La fonction pour obtenir toutes les commandes
 export async function listerCommandes(prisma: PrismaClient, page: number) {
   const [commandes, total] = await prisma.$transaction([
@@ -54,8 +57,6 @@ export async function modifierProduit(
   });
   // Les commandes déjà passées gardent leur prix figé (RM-11)
 
-  if (resultat.count === 0) {
-    return { ok: false, message: "Produit introuvable" };
-  }
-  return { ok: true };
+  if (resultat.count === 0) throw new AdminError("Produit introuvable.");
+  // Les commandes déjà passées gardent leur prix figé (RM-11)
 }
