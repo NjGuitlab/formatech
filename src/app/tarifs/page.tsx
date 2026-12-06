@@ -24,7 +24,9 @@ async function ListePlans() {
   const plans = await listerPlansActifs(prisma);
   if (plans.length === 0)
     return (
-      <p className="mt-6">Aucun abonnement n'est proposé pour le moment.</p>
+      <p className="mt-6">
+        Aucun abonnement n&apos;est proposé pour le moment.
+      </p>
     );
 
   return (
