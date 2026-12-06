@@ -14,8 +14,8 @@ export type EtatProduit = {
   message?: string;
 };
 
-// La fonction pour modifier un produit à partir dun formulaire
-export async function actionModifierProduits(
+// La fonction pour modifier un produit à partir d'un formulaire
+export async function actionModifierProduit(
   _etat: EtatProduit,
   formData: FormData,
 ): Promise<EtatProduit> {
@@ -31,6 +31,6 @@ export async function actionModifierProduits(
 
   await modifierProduit(prisma, resultat.data); // seulement resultat.data
   revalidatePath("/admin/produits");
-  revalidatePath("/catalogue"); // Les produits sont aussi modifiés pour la page client
-  return { message: "Produits mis à jour." };
+  revalidatePath("/catalogue"); // Le produit est aussi modifié pour la page client
+  return { message: "Produit mis à jour." };
 }
