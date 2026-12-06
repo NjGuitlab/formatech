@@ -1,0 +1,56 @@
+import type { PrismaClient } from "@/app/generated/prisma/client";
+
+const PAR_PAGE = 20; // Le nombre de commandes affichées par page
+
+// La fonction pour obtenir toutes les commandes
+export async function listerCommandes(prisma: PrismaClient, page: number) {
+  const [commandes, total] = await prisma.$transaction([
+    prisma.order.findMany({
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * PAR_PAGE, // On skip les commandes des pages précédentes
+      take: PAR_PAGE,
+      select: {
+        id: true,
+        status: true,
+        totalCents: true,
+        createdAt: true,
+        paidAt: true,
+        stripeSessionId: true,
+        user: { select: { email: true } },
+        _count: { select: { items: true } }, // Nombre d'items par commande
+      },
+    }),
+    prisma.order.count(),
+  ]);
+  return { commandes, pages: Math.max(1, Math.ceil(total / PAR_PAGE)) };
+}
+
+// Fonction pour lister les produits
+export async function listerProduits(prisma: PrismaClient) {
+  return prisma.product.findMany({
+    orderBy: [{ type: "asc" }, { name: "asc" }],
+    select: {
+      id: true,
+      name: true,
+      type: true,
+      priceCents: true,
+      status: true,
+    },
+  });
+}
+
+// Seuls les champs autorisés sont écrits : pas d'assignation de masse
+export async function modifierProduit(
+  prisma: PrismaClient,
+  donnees: {
+    productId: string;
+    prix: number;
+    statut: "DRAFT" | "ACTIVE" | "INACTIVE";
+  },
+) {
+  await prisma.product.update({
+    where: { id: donnees.productId },
+    data: { priceCents: donnees.prix, status: donnees.statut },
+  });
+  // Les commandes déjà passées gardent leur prix figé (RM-11)
+}
