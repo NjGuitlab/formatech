@@ -48,9 +48,14 @@ export async function modifierProduit(
     statut: "DRAFT" | "ACTIVE" | "INACTIVE";
   },
 ) {
-  await prisma.product.update({
+  const resultat = await prisma.product.updateMany({
     where: { id: donnees.productId },
     data: { priceCents: donnees.prix, status: donnees.statut },
   });
   // Les commandes déjà passées gardent leur prix figé (RM-11)
+
+  if (resultat.count === 0) {
+    return { ok: false, message: "Produit introuvable" };
+  }
+  return { ok: true };
 }
