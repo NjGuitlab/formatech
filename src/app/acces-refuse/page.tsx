@@ -7,7 +7,7 @@ export default function AccesRefuse() {
       <h1 className="text-2xl font-semibold">Accès refusé</h1>
       <p className="mt-2">Cette page est réservée aux administrateurs.</p>
       <Link href="/" className="mt-4 inline-block underline">
-        Retour à l'accueil
+        Retour à l&apos;accueil
       </Link>
     </main>
   );
