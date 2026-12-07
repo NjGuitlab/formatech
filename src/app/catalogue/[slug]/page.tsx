@@ -5,6 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { calculerTaxes, dollars } from "@/lib/taxes";
 import { trouverProduitActif, NOMS_TYPES } from "@/lib/catalogue";
 import { slugSchema } from "@/lib/validation/parametres";
+import { BoutonAjout } from "../bouton-ajout";
+
+// ------------------ Fonction d'affichage d'une date à Montréal -------------//
+const dateMontreal = (d: Date) =>
+  d.toLocaleString("fr-CA", { dateStyle: "long", timeStyle: "short", timeZone: "America/Toronto" });
 
 // ----------------------- Page de détail d'un produit -----------------------//
 // Partie fixe ; la lecture de la base est dans le <Suspense> (cacheComponents)
@@ -55,6 +60,37 @@ async function FicheProduit({ params }: { params: PageProps<"/catalogue/[slug]">
           <dd className="text-right font-semibold">{dollars(totaux.totalCents)}</dd>
         </dl>
       )}
+
+      {/* --------------------------- Mention Premium ------------------------- */}
+      {p.isPremiumIncluded && (
+        <p className="mt-3 text-emerald-700">Inclus dans l’abonnement Premium.</p>
+      )}
+
+      {/* ------------------------ Infos de la conférence --------------------- */}
+      {p.conference && (
+        <p className="mt-3">
+          Le {dateMontreal(p.conference.startsAt)}, {p.conference.durationMinutes} minutes ·{" "}
+          {p.conference.audience === "ENTERPRISE" ? "pour les entreprises" : "pour les apprenants"}
+          {p.conference.maxParticipants !== null &&
+            ` · ${Math.max(0, p.conference.maxParticipants - p.conference.seatsTaken)} places restantes`}
+        </p>
+      )}
+
+      {/* ------------------------ Infos du mentorat -------------------------- */}
+      {p.mentoringSlot && (
+        <p className="mt-3">
+          Séance de {p.mentoringSlot.durationMinutes} minutes, le {dateMontreal(p.mentoringSlot.startsAt)}.
+          Le mentorat reste payant pour les abonnés Premium.
+        </p>
+      )}
+
+      {/* ---------------- Bouton d'ajout au panier ou « Complet » ------------ */}
+      {p.priceCents > 0 &&
+        (p.disponibles > 0 ? (
+          <BoutonAjout productId={p.id} quantiteMax={p.disponibles} />
+        ) : (
+          <p className="mt-4 font-medium">Complet</p>
+        ))}
     </article>
   );
 }
