@@ -30,3 +30,22 @@ Next.js (App Router) · TypeScript · Tailwind CSS · Prisma 7 · PostgreSQL (Ne
 2. Copier `.env.example` en `.env` et remplir les valeurs (jamais commité)
 3. `npx prisma migrate dev` puis `npx prisma generate`
 4. `npm run dev`, puis ouvrir http://localhost:3000
+
+## Preuve de concurrence
+
+Le script `scripts/essai-concurrence.ts` montre qu'il n'y a aucune survente : 20 acheteurs essaient d'acheter en même temps une conférence de 3 places.
+
+```bash
+npx tsx scripts/essai-concurrence.ts
+```
+
+Sortie obtenue :
+
+```
+20 tentatives simultanées pour 3 places...
+Ventes réussies : 3
+Refusées : 17 (« Essai : conférence de 3 places » est complet.)
+Places : 3 sur 3
+Commandes en base : 3
+✅ Aucune survente
+```
