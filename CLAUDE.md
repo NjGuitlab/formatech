@@ -10,10 +10,11 @@ Cahier des charges : @docs/cahier-des-charges.md
 - Prisma 7 + PostgreSQL (Neon) ; configuration dans `prisma7.config.ts`
 - Client Prisma généré dans `src/app/generated/prisma` (ne jamais le modifier à la main)
 - Clerk (authentification), Stripe (Checkout, Billing, webhooks) en mode test
+- Labs 2 et 3 : utilisateur simulé (`src/lib/utilisateur-courant.ts`, cookie de démonstration) ; Clerk viendra au projet final
 - Validation des entrées : Zod ; tests : Vitest
 
 ## Commandes
-- `npm run dev` · `npm run build` · `npm run lint`
+- `npm run dev` · `npm run build` · `npm run lint` · `npm test`
 - `npx prisma validate` après chaque modification du schéma
 - `npx prisma migrate dev --name <nom>` puis `npx prisma generate`
 
@@ -47,3 +48,18 @@ Cahier des charges : @docs/cahier-des-charges.md
 - Lancer `npm run lint` et `npx prisma validate` après chaque modification
 - Si une règle manque ou est ambiguë : poser la question au lieu de deviner
 - Messages de commit au format `type: description` (ex. `feat: US-05 panier`)
+
+
+## Outils de revue (panier, commandes, paiement)
+
+- Règles métier chargées automatiquement : `.claude/rules/paiement.md` (montants en cents, prix relus en base, taxes avec `calculerTaxes`, transactions, webhook)
+- Avant un commit sur le panier, les commandes ou le paiement : lancer `/revue-paiement` et corriger chaque point « À CORRIGER »
+- Après une modification de l'administration, des webhooks ou des Server Actions : demander une revue à l'agent `relecteur-securite`
+- Les deux outils lisent seulement : ils ne modifient aucun fichier
+
+## Organisation du code
+
+- Schémas Zod : `src/lib/validation/` (identifiants avec `idSchema`, jamais `z.cuid()`)
+- Services (règles métier, accès à Prisma) : `src/lib/` (`panier.ts`, `commandes.ts`, `catalogue.ts`, `taxes.ts`)
+- Pages et Server Actions minces : `src/app/` (valider avec `safeParse`, identifier l'utilisateur, appeler un service, répondre)
+- Après un `git pull` qui touche `prisma/` : `npx prisma generate`, puis `npx prisma migrate deploy` s'il y a une nouvelle migration
