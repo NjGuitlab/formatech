@@ -42,13 +42,13 @@ async function MesCommandes({ searchParams }: { searchParams: PageProps<"/compte
     <>
       {commandeCreee?.status === "PENDING" && commandeCreee.reservedUntil && (
         <p role="status" className="mt-4 rounded border border-amber-300 bg-amber-50 p-3">
-          Commande créée. Vos places sont réservées jusqu'à {dateMontreal(commandeCreee.reservedUntil)}.
+          Commande créée. Vos places sont réservées jusqu&apos;à {dateMontreal(commandeCreee.reservedUntil)}.
         </p>
       )}
 
       <h2 className="mt-6 text-xl font-semibold">Mes commandes</h2>
       {commandes.length === 0 ? (
-        <p className="mt-2">Vous n'avez encore passé aucune commande.</p>
+        <p className="mt-2">Vous n&apos;avez encore passé aucune commande.</p>
       ) : (
         <ul className="mt-2 space-y-3">
           {commandes.map((c) => (
