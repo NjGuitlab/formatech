@@ -75,8 +75,7 @@ async function Recapitulatif() {
 
       {toutDisponible
         ? <BoutonPayer />
-        : <p role="alert" className="mt-4 text-red-700">Un produit n'est plus disponible : retournez au panier.</p>}
-
+        : <p role="alert" className="mt-4 text-red-700">Un produit n&apos;est plus disponible : retournez au panier.</p>}
       <p className="mt-3 text-sm text-zinc-500">Aucuns frais supplémentaires ne seront ajoutés au paiement.</p>
     </section>
   );

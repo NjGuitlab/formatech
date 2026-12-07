@@ -8,6 +8,8 @@ import { utilisateurCourant } from "@/lib/utilisateur-courant";
 
 export type EtatPaiement = { erreur?: string };
 
+// useActionState exige ces deux paramètres, même si on ne les lit pas
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export async function passerCommande(_etat: EtatPaiement, _formData: FormData): Promise<EtatPaiement> {
   // Aucun champ n'est lu dans le formulaire : tout vient de la base (RM-02)
   const acheteur = await utilisateurCourant();
