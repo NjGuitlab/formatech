@@ -6,7 +6,6 @@ import { dollars } from "@/lib/taxes";
 import { listerCommandes } from "@/lib/admin";
 import { exigerAdmin } from "@/lib/utilisateur-courant";
 import { pageSchema } from "@/lib/validation/parametres";
-import { CANCELLED } from "dns";
 
 const dateMontreal = (d: Date) =>
   d.toLocaleString("fr-CA", {
@@ -93,7 +92,7 @@ async function TableauCommandes({
           </Link>
         )}
         <span>
-          Page {page} sur {page}
+          Page {page} sur {pages}
         </span>
         {page < pages && (
           <Link
