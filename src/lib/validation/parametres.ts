@@ -14,7 +14,7 @@ export const slugSchema = z
   .max(100)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { error: "Adresse invalide" });
 
-// ?session_id=cs_test_... (page de succès, Sprint 2)
+// ?session_id=cs_test_... (page de succès du paiement)
 export const sessionIdSchema = z.string().startsWith("cs_", { error: "Lien de confirmation invalide" });
 
 // ?page=2 (listes de l'administration) ; une valeur invalide revient à 1
