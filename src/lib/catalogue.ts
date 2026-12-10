@@ -30,7 +30,11 @@ const champsProduit = {
 
 export async function listerProduitsActifs(prisma: PrismaClient) {
   const produits = await prisma.product.findMany({
-    where: { status: "ACTIVE" }, // jamais les brouillons ni les produits retirés
+    where: {
+      status: "ACTIVE", // jamais les brouillons ni les produits retirés
+      // Les quiz du pack (0 $ mais inclus dans Premium) ne se vendent pas seuls
+      NOT: { priceCents: 0, isPremiumIncluded: true },
+    },
     orderBy: [{ type: "asc" }, { name: "asc" }],
     select: champsProduit, // on utilise la constante déclarée plus haut pour les champs à sélectionner
   });
