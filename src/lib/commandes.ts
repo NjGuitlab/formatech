@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@/app/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/app/generated/prisma/client";
 import { calculerTaxes } from "@/lib/taxes";
 
 // Erreur métier prévue : son message est affiché au client (« Complet », etc.)
@@ -132,51 +132,54 @@ export async function creerCommande(prisma: PrismaClient, userId: string) {
 
 
 // ----------------------------------------------------------------------------
-// Transaction 2 : annuler une commande non payée et rendre les places
-// Utilisée par la compensation (échec de Stripe) et par l'expiration (Sprint 2)
+// Libérer une commande non payée, DANS une transaction existante
+// Utilisée par annulerCommande (compensation) et par le webhook (expiration)
 // ----------------------------------------------------------------------------
-export async function annulerCommande(prisma: PrismaClient, orderId: string): Promise<boolean> {
-  return prisma.$transaction(async (tx) => {
-    // Vérifier ET modifier en une seule requête : une commande PAID n'est jamais annulée
-    const annulation = await tx.order.updateMany({
-      where: { id: orderId, status: "PENDING" },
-      data: { status: "CANCELLED" },
-    });
-    if (annulation.count === 0) return false; // déjà payée ou déjà annulée : rien à rendre
+export async function libererCommande(tx: Prisma.TransactionClient, orderId: string): Promise<boolean> {
+  // Vérifier ET modifier en une seule requête : une commande PAID n'est jamais annulée
+  const annulation = await tx.order.updateMany({
+    where: { id: orderId, status: "PENDING" },
+    data: { status: "CANCELLED" },
+  });
+  if (annulation.count === 0) return false; // déjà payée ou déjà annulée : rien à rendre
 
-    const lignes = await tx.orderItem.findMany({
-      where: { orderId },
-      include: { conferenceParticipation: true, mentoringBooking: true },
-    });
+  const lignes = await tx.orderItem.findMany({
+    where: { orderId },
+    include: { conferenceParticipation: true, mentoringBooking: true },
+  });
 
-    for (const ligne of lignes) {
-      const inscription = ligne.conferenceParticipation;
-      if (inscription?.status === "PENDING") {
-        await tx.conferenceParticipation.update({
-          where: { id: inscription.id },
-          data: { status: "CANCELLED" },
-        });
-        await tx.conference.update({
-          where: { id: inscription.conferenceId },
-          data: { seatsTaken: { decrement: ligne.quantity } },
-        });
-      }
-
-      const reservation = ligne.mentoringBooking;
-      if (reservation?.status === "PENDING") {
-        await tx.mentoringBooking.update({
-          where: { id: reservation.id },
-          data: { status: "CANCELLED" },
-        });
-        await tx.mentoringSlot.updateMany({
-          where: { id: reservation.mentoringSlotId, status: "HELD" },
-          data: { status: "AVAILABLE" },
-        });
-      }
+  for (const ligne of lignes) {
+    const inscription = ligne.conferenceParticipation;
+    if (inscription?.status === "PENDING") {
+      await tx.conferenceParticipation.update({
+        where: { id: inscription.id },
+        data: { status: "CANCELLED" },
+      });
+      await tx.conference.update({
+        where: { id: inscription.conferenceId },
+        data: { seatsTaken: { decrement: ligne.quantity } },
+      });
     }
 
-    return true;
-  });
+    const reservation = ligne.mentoringBooking;
+    if (reservation?.status === "PENDING") {
+      await tx.mentoringBooking.update({
+        where: { id: reservation.id },
+        data: { status: "CANCELLED" },
+      });
+      await tx.mentoringSlot.updateMany({
+        where: { id: reservation.mentoringSlotId, status: "HELD" },
+        data: { status: "AVAILABLE" },
+      });
+    }
+  }
+
+  return true;
+}
+
+// Compensation : la même chose, dans sa propre transaction
+export async function annulerCommande(prisma: PrismaClient, orderId: string): Promise<boolean> {
+  return prisma.$transaction((tx) => libererCommande(tx, orderId));
 }
 
 
