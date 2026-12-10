@@ -14,6 +14,15 @@ const dateMontreal = (d: Date) =>
     timeZone: "America/Toronto",
   });
 
+const STATUTS: Record<string, string> = {
+  PENDING: "En attente de paiement",
+  PAID: "Payée",
+  FAILED: "Échouée",
+  CANCELLED: "Annulée",
+  PARTIALLY_REFUNDED: "Remboursée en partie",
+  REFUNDED: "Remboursée",
+};
+
 export default function PageAdminCommandes({
   searchParams,
 }: PageProps<"/admin/commandes">) {
@@ -68,14 +77,32 @@ async function TableauCommandes({
               <td>{c.user.email}</td>
               <td>{c._count.items}</td>
               <td className="text-right">{dollars(c.totalCents)}</td>
-              <td className="p-2 font-medium">{c.status}</td>
+              <td className="p-2 font-medium">{STATUTS[c.status]}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="mt-3 text-sm">
-        Page {page} sur {pages}
-      </p>
+      <nav aria-label="Pages" className="mt-3 flex items-center gap-4 text-sm">
+        {page > 1 && (
+          <Link
+            href={`/admin/commandes?page=${page - 1}`}
+            className="underline"
+          >
+            Précédente
+          </Link>
+        )}
+        <span>
+          Page {page} sur {pages}
+        </span>
+        {page < pages && (
+          <Link
+            href={`/admin/commandes?page=${page + 1}`}
+            className="underline"
+          >
+            Suivante
+          </Link>
+        )}
+      </nav>
     </>
   );
 }
