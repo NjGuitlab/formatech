@@ -10,11 +10,17 @@ import { sessionIdSchema } from "@/lib/validation/parametres";
 // ----------------------- Page de retour après paiement ---------------------//
 export default function PageSucces({ searchParams }: PageProps<"/paiement/succes">) {
   return (
-    <main className="mx-auto max-w-2xl p-6">
-      <h1 className="text-3xl font-semibold">Merci pour votre achat</h1>
-      <Suspense fallback={<p className="mt-6">Vérification de votre paiement…</p>}>
-        <Confirmation searchParams={searchParams} />
-      </Suspense>
+    <main className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+      <div className="mx-auto max-w-xl">
+        <h1 className="text-center text-3xl font-bold tracking-tight text-zinc-900 sm:text-4xl">
+          Merci pour votre achat
+        </h1>
+        <Suspense
+          fallback={<p className="mt-8 text-center text-zinc-500">Vérification de votre paiement…</p>}
+        >
+          <Confirmation searchParams={searchParams} />
+        </Suspense>
+      </div>
     </main>
   );
 }
@@ -26,7 +32,7 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/paieme
   // 1. Le session_id de l'adresse est validé (cs_...)
   const { session_id } = await searchParams;
   const verification = sessionIdSchema.safeParse(session_id);
-  if (!verification.success) return <p role="alert" className="mt-6">Lien de confirmation invalide.</p>;
+  if (!verification.success) return <p role="alert" className="mt-8 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">Lien de confirmation invalide.</p>;
 
   // 2. La commande, seulement si elle appartient à l'utilisateur courant
   const utilisateur = await utilisateurCourant();
@@ -34,39 +40,77 @@ async function Confirmation({ searchParams }: { searchParams: PageProps<"/paieme
     where: { stripeSessionId: verification.data, userId: utilisateur.id },
     include: { items: true },
   });
-  if (!commande) return <p role="alert" className="mt-6">Commande introuvable.</p>;
+  if (!commande) return <p role="alert" className="mt-8 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">Commande introuvable.</p>;
 
   // 3. Ce que Stripe sait du paiement (lecture seulement)
   const session = await stripe.checkout.sessions.retrieve(verification.data);
   const confirmee = commande.status === "PAID";
 
   return (
-    <section className="mt-6 rounded-lg border bg-white p-6">
-      <ul className="list-disc pl-5">
-        {commande.items.map((ligne) => (
-          <li key={ligne.id}>
-            {ligne.productName} × {ligne.quantity}
-          </li>
-        ))}
-      </ul>
-      <p className="mt-3">
-        Total : <strong>{dollars(commande.totalCents)}</strong>
-      </p>
-      <p className="mt-3">Paiement chez Stripe : {session.payment_status === "paid" ? "reçu" : "en attente"}</p>
-      <p role="status" className="mt-1 font-medium">
-        Votre commande : {confirmee ? "confirmée ✅" : "en attente de confirmation"}
-      </p>
-      {!confirmee && (
-        <p className="mt-2 text-sm text-zinc-600">
-          La confirmation arrive en quelques secondes.{" "}
-          <Link href={`/paiement/succes?session_id=${verification.data}`} className="underline">
-            Actualiser
-          </Link>
+    <section className="mt-8 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+      {/* Bande d'état : verte si confirmée, orange si en attente (lecture seulement) */}
+      <div
+        className={`flex items-start gap-3 border-b px-6 py-5 ${
+          confirmee ? "border-emerald-200 bg-emerald-50" : "border-amber-200 bg-amber-50"
+        }`}
+      >
+        <span
+          aria-hidden="true"
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-lg ${
+            confirmee ? "bg-emerald-600 text-white" : "bg-amber-100"
+          }`}
+        >
+          {confirmee ? "✓" : "⏳"}
+        </span>
+        <div>
+          <p
+            role="status"
+            className={`font-semibold ${confirmee ? "text-emerald-900" : "text-amber-900"}`}
+          >
+            Votre commande : {confirmee ? "confirmée ✅" : "en attente de confirmation"}
+          </p>
+          {!confirmee && (
+            <p className="text-sm text-amber-800">La confirmation arrive en quelques secondes.</p>
+          )}
+          <p className="mt-1 text-xs text-zinc-600">
+            Paiement chez Stripe : {session.payment_status === "paid" ? "reçu" : "en attente"}
+          </p>
+        </div>
+      </div>
+
+      <div className="px-6 py-6">
+        <ul className="divide-y divide-zinc-200">
+          {commande.items.map((ligne) => (
+            <li key={ligne.id} className="flex justify-between gap-4 py-3 text-sm">
+              <span className="font-medium text-zinc-900">{ligne.productName}</span>
+              <span className="shrink-0 text-zinc-600 tabular-nums">× {ligne.quantity}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 flex items-baseline justify-between border-t border-zinc-200 pt-4">
+          <span className="font-medium text-zinc-900">Total</span>
+          <strong className="text-xl font-bold text-zinc-900 tabular-nums">
+            {dollars(commande.totalCents)}
+          </strong>
         </p>
-      )}
-      <Link href="/compte" className="mt-4 inline-block underline">
-        Voir mes commandes
-      </Link>
+
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          {!confirmee && (
+            <Link
+              href={`/paiement/succes?session_id=${verification.data}`}
+              className="inline-flex flex-1 items-center justify-center rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-900 shadow-sm transition-colors hover:bg-zinc-50 motion-reduce:transition-none"
+            >
+              Actualiser
+            </Link>
+          )}
+          <Link
+            href="/compte"
+            className="inline-flex flex-1 items-center justify-center rounded-lg bg-indigo-700 px-4 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-800 motion-reduce:transition-none"
+          >
+            Voir mes commandes
+          </Link>
+        </div>
+      </div>
     </section>
   );
 }
