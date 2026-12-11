@@ -50,6 +50,68 @@ Commandes en base : 3
 ✅ Aucune survente
 ```
 
+## Architecture
+
+```
+                 Navigateur
+                     │  pages (composants serveur) et formulaires (Server Actions)
+                     ▼
+┌──────────────────────────────────────────────────────────────┐
+│ Next.js (App Router)                                         │
+│  src/app/   pages : catalogue, panier, récapitulatif,        │
+│             compte, paiement, admin                          │
+│  src/lib/   règles métier : taxes, validation Zod, panier,   │
+│             commandes, paiement, webhooks                    │
+└──────────────────────────────────────────────────────────────┘
+        │ Prisma 7                        │ SDK Stripe (clé sk_test_)
+        ▼                                 ▼
+ PostgreSQL (Neon)               Stripe Checkout (page de paiement)
+        ▲                                 │
+        │                                 │ événement signé
+        └──── POST /api/webhooks/stripe ◀─┘
+              (seul endroit qui passe une commande à PAID)
+```
+
+**Le chemin d'un achat :**
+1. Le panier est enregistré en base. Les prix sont toujours relus en base, jamais envoyés par le navigateur.
+2. « Payer » crée une commande `PENDING` dans une transaction qui réserve les places, sans survente possible.
+3. Le serveur crée une session Stripe Checkout à partir de la commande, puis redirige le client vers Stripe.
+4. Stripe appelle le webhook. La signature est vérifiée ; la commande passe à `PAID`, les réservations sont confirmées et les accès créés, dans une seule transaction. Un même événement n'est jamais traité deux fois.
+5. La page `/paiement/succes` affiche seulement l'état de la commande : elle n'écrit rien en base.
+
+**Où est quoi :**
+
+| Dossier | Rôle |
+|---|---|
+| `src/app/` | Pages et Server Actions : valident les entrées avec Zod, puis appellent `src/lib/` |
+| `src/lib/` | Règles métier testées avec Vitest (taxes, panier, paiement, webhooks) |
+| `src/lib/validation/` | Schémas Zod communs |
+| `prisma/` | Schéma, migrations et données de départ (`seed.ts`) |
+| `scripts/` | Concurrence, simulation de webhook, expiration de session, vérification des en-têtes |
+
+## Scénario de démonstration
+
+**Comptes de test du seed** (menu « Compte de démonstration » de l'en-tête, puis « Changer ») :
+
+| Compte | Courriel | Rôle |
+|---|---|---|
+| Client | `client@exemple.ca` | `USER` |
+| Administrateur | `admin@exemple.ca` | `ADMIN` |
+| Formateur | `formateur@exemple.ca` | `INSTRUCTOR` (pas dans le menu) |
+
+Avant la démo, relancez `npx prisma db seed` : les dates des conférences et des créneaux de mentorat sont calculées à partir du jour du seed.
+
+1. **Accueil.** Ouvrir http://localhost:3000 et choisir le compte **Client**. Le lien « Administration » n'apparaît pas.
+2. **Fiche produit.** Dans le catalogue, ouvrir « Examen blanc ISTQB n° 1 » : 4,00 $, TPS 0,20 $, TVQ 0,40 $, total 4,60 $. L'adresse `/catalogue/produit-inexistant` affiche une page 404.
+3. **Panier.** Ajouter l'examen blanc, puis la conférence « Réussir l'ISTQB du premier coup » (3 places). L'examen n'a pas de champ de quantité (un contenu numérique s'achète une fois) ; la quantité de la conférence ne peut pas dépasser les 3 places restantes.
+4. **Récapitulatif.** Cliquer sur « Voir récapitulatif » : sous-total 29,00 $, TPS 1,45 $, TVQ 2,89 $, total 33,34 $, calculés sur le serveur.
+5. **Paiement réussi.** Cliquer sur « Payer » et payer avec la carte `4242 4242 4242 4242` (voir la section Paiement pour `stripe listen`). La page de succès indique que la commande est confirmée.
+6. **Abandon.** Remettre un produit dans le panier, cliquer sur « Payer », puis sur « ← » en haut de la page Stripe. La page « Paiement non finalisé » indique qu'aucun montant n'a été prélevé, l'heure jusqu'à laquelle les places restent réservées, et propose « Reprendre le paiement ».
+7. **Mon compte.** Cliquer sur « Voir mes commandes » : la commande en attente de paiement et les commandes payées (dont celle du seed, 4,60 $).
+8. **Administration.** Choisir le compte **Administrateur** : le lien « Administration » apparaît. La page Commandes liste les commandes avec leur client, leur total et leur statut ; la page Produits permet de modifier le prix et le statut de chaque produit.
+9. **Accès refusé.** Revenir au compte **Client** et ouvrir `/admin/commandes` : « Accès refusé — Cette page est réservée aux administrateurs ».
+10. **Preuves techniques.** `npm test` (41 tests), `npx tsx scripts/essai-concurrence.ts` (aucune survente) et, serveur lancé, `npx tsx scripts/verifier-entetes.ts` (« Tout est en place »).
+
 ## Sécurité
 
 ### En-têtes HTTP
