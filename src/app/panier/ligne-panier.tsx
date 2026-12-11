@@ -24,69 +24,94 @@ export function LignePanier({ ligne }: { ligne: Ligne }) {
   const idChamp = `quantite-${ligne.productId}`;
 
   return (
-    <li className="rounded-lg border bg-white p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-semibold">{ligne.nom}</h2>
-        <p>
-          {ligne.prixUnitaire} × {ligne.quantite} = <strong>{ligne.sousTotal}</strong>
-        </p>
+    <li className="p-4 sm:p-5">
+      <div className="flex items-center gap-4">
+        {/* Gauche : nom, prix unitaire × quantité, et modification de la quantité */}
+        <div className="min-w-0 flex-1">
+          <h2 className="truncate font-semibold text-zinc-900 sm:whitespace-normal">
+            {ligne.nom}
+          </h2>
+          <p className="mt-0.5 text-sm text-zinc-600 tabular-nums">
+            {ligne.prixUnitaire} × {ligne.quantite}
+          </p>
+
+          {/* Formulaire de modification : seulement si on peut en prendre plus d'un */}
+          {ligne.quantiteMax > 1 && (
+            <form action={modifier} className="mt-3 flex items-end gap-2">
+              <input type="hidden" name="productId" value={ligne.productId} />
+              <div>
+                <label
+                  htmlFor={idChamp}
+                  className="mb-1 block text-xs font-medium text-zinc-800"
+                >
+                  Quantité
+                </label>
+                <input
+                  id={idChamp}
+                  name="quantite"
+                  type="number"
+                  min={1}
+                  max={ligne.quantiteMax}
+                  defaultValue={ligne.quantite}
+                  className="block w-20 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 shadow-sm tabular-nums placeholder:text-zinc-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/30"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={modifEnCours}
+                className="inline-flex items-center justify-center rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-sm font-semibold text-zinc-900 shadow-sm transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+              >
+                {modifEnCours ? "…" : "Mettre à jour"}
+              </button>
+            </form>
+          )}
+        </div>
+
+        {/* Droite : montant de la ligne et retrait */}
+        <div className="flex shrink-0 items-center gap-3 sm:gap-6">
+          <p className="text-right text-base font-semibold text-zinc-900 tabular-nums">
+            {ligne.sousTotal}
+          </p>
+
+          {/* Formulaire de retrait */}
+          <form action={retirer}>
+            <input type="hidden" name="productId" value={ligne.productId} />
+            <button
+              type="submit"
+              disabled={retraitEnCours}
+              className="rounded-md px-2.5 py-1.5 text-sm font-medium text-red-700 transition-colors hover:bg-red-50 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none"
+            >
+              {retraitEnCours ? "…" : "Retirer"}
+              <span className="sr-only"> {ligne.nom}</span>
+            </button>
+          </form>
+        </div>
       </div>
+
       {!ligne.disponible && (
-        <p role="alert" className="text-sm text-red-700">
+        <p
+          role="alert"
+          className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
           Ce produit n’est plus disponible dans cette quantité.
         </p>
       )}
 
-      <div className="mt-2 flex flex-wrap items-end gap-3">
-        {/* Formulaire de modification : seulement si on peut en prendre plus d'un */}
-        {ligne.quantiteMax > 1 && (
-          <form action={modifier} className="flex items-end gap-2">
-            <input type="hidden" name="productId" value={ligne.productId} />
-            <div>
-              <label htmlFor={idChamp} className="block text-sm">
-                Quantité
-              </label>
-              <input
-                id={idChamp}
-                name="quantite"
-                type="number"
-                min={1}
-                max={ligne.quantiteMax}
-                defaultValue={ligne.quantite}
-                className="w-20 rounded border px-2 py-1"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={modifEnCours}
-              className="rounded border px-3 py-1 disabled:opacity-50"
-            >
-              {modifEnCours ? "…" : "Mettre à jour"}
-            </button>
-          </form>
-        )}
-
-        {/* Formulaire de retrait */}
-        <form action={retirer}>
-          <input type="hidden" name="productId" value={ligne.productId} />
-          <button
-            type="submit"
-            disabled={retraitEnCours}
-            className="rounded border px-3 py-1 disabled:opacity-50"
-          >
-            {retraitEnCours ? "…" : "Retirer"}
-          </button>
-        </form>
-      </div>
-
       {/* Messages d'erreur sous la ligne */}
       {etatModif.erreurs?.quantite?.map((m) => (
-        <p key={m} role="alert" className="text-sm text-red-700">
+        <p
+          key={m}
+          role="alert"
+          className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
           {m}
         </p>
       ))}
       {(etatModif.erreur || etatRetrait.erreur) && (
-        <p role="alert" className="text-sm text-red-700">
+        <p
+          role="alert"
+          className="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
           {etatModif.erreur ?? etatRetrait.erreur}
         </p>
       )}

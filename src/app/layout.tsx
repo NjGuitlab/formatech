@@ -11,13 +11,19 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="fr-CA">
-      <body className="min-h-screen bg-zinc-50 text-zinc-900">
-        <Suspense fallback={<header className="h-14 border-b bg-white" />}>
+      <body className="flex min-h-screen flex-col bg-zinc-50 text-zinc-900 antialiased">
+        <Suspense
+          fallback={
+            <header className="sticky top-0 z-40 h-16 border-b border-zinc-200 bg-white/90 backdrop-blur" />
+          }
+        >
           <EnTete />
         </Suspense>
-        {children}
-        <footer className="mt-16 border-t p-6 text-center text-sm text-zinc-500">
-          FormaTech · Projet étudiant · Paiements en mode test seulement
+        <div className="flex-1">{children}</div>
+        <footer className="mt-16 border-t border-zinc-200 bg-white">
+          <div className="mx-auto w-full max-w-6xl px-4 py-6 text-center text-sm text-zinc-600 sm:px-6 lg:px-8">
+            FormaTech · Projet étudiant · Paiements en mode test seulement
+          </div>
         </footer>
       </body>
     </html>
