@@ -9,15 +9,23 @@ export function BoutonPayer() {
   const [etat, action, enCours] = useActionState(passerCommande, etatInitial);
 
   return (
-    <form action={action} className="mt-6">
+    <form action={action} className="mt-6 flex flex-col gap-3">
+      {/* Message d'erreur au-dessus du bouton */}
+      {etat.erreur && (
+        <p
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          {etat.erreur}
+        </p>
+      )}
       <button
         type="submit"
         disabled={enCours}
-        className="w-full rounded bg-zinc-900 px-4 py-3 text-lg text-white disabled:opacity-50"
+        className="flex w-full items-center justify-center rounded-lg bg-indigo-700 px-4 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-indigo-800 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none"
       >
         {enCours ? "Création de la commande…" : "Payer"}
       </button>
-      {etat.erreur && <p role="alert" className="mt-2 text-red-700">{etat.erreur}</p>}
     </form>
   );
 }
