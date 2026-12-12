@@ -182,3 +182,39 @@ L'en-tête `X-Powered-By: Next.js` est retiré (`poweredByHeader: false`) pour n
 - `effect` (élevée, ReDoS) : risque accepté. La faille est dans le CLI Prisma (`migrate`, `generate`, `seed`), qui ne s'exécute jamais dans le site et ne reçoit aucune donnée d'utilisateur. Elle apparaît aussi avec `--omit=dev` parce que `@prisma/client` déclare le CLI comme *peer dependency*. La seule correction proposée (`npm audit fix --force`) ramènerait Prisma 7 en version 6 et casserait le projet. À revoir dès qu'une version corrigée de Prisma sort.
 
 ![npm audit](docs/captures/t19-npm-audit.png)
+
+## Paiement
+
+Le parcours payé est le **paiement unique** : panier → commande `PENDING` → Stripe Checkout → webhook. Le modèle de FormaTech est hybride (achat à l'unité et abonnement Premium mensuel) : l'abonnement est modélisé (`Plan`, `Subscription`, `SubscriptionStatus`) et présenté sur la page Tarifs ; la souscription avec Stripe est prévue plus tard (US-09).
+
+### Recevoir les webhooks en local
+
+Dans un deuxième terminal, `npm run dev` restant lancé dans le premier :
+
+```bash
+stripe login
+stripe listen --forward-to localhost:3000/api/webhooks/stripe
+```
+
+`stripe listen` affiche au démarrage une ligne `Your webhook signing secret is whsec_…`. Copier cette valeur dans `.env`, dans `STRIPE_WEBHOOK_SECRET`, puis **redémarrer** `npm run dev` pour qu'elle soit prise en compte. Laisser `stripe listen` ouvert pendant tous les tests : chaque événement reçu s'y affiche, avec la réponse de notre route (`[200]`).
+
+Sans le CLI Stripe, `npx tsx scripts/simuler-webhook.ts` envoie un événement signé avec le secret du `.env` (options `--fausse-signature`, `--montant 1`, `--fois 3`).
+
+### Scénario de paiement
+
+Sur la page Stripe, choisir la devise **CAD** si une autre devise est proposée. Date d'expiration : n'importe quelle date future ; code de sécurité : n'importe quels 3 chiffres.
+
+| Cas | Comment | Résultat attendu |
+|---|---|---|
+| **Paiement réussi** | Récapitulatif → « Payer » → carte `4242 4242 4242 4242` | `stripe listen` affiche `checkout.session.completed` `[200]` ; la page de succès indique que la commande est confirmée ; la commande est `PAID` dans Mon compte et dans l'administration |
+| **Carte refusée** | « Payer » → carte `4000 0000 0000 9995` | Stripe refuse la carte et affiche un message ; aucun montant n'est prélevé ; la commande reste `PENDING` et les places restent réservées jusqu'à l'expiration |
+| **Abandon** | « Payer » → flèche « ← » en haut de la page Stripe | Page « Paiement non finalisé » : aucun montant prélevé, heure limite de réservation, bouton « Reprendre le paiement » ; la commande reste `PENDING` |
+| **Expiration** | Créer une commande en attente (« Payer », puis « ← »), puis lancer `npx tsx scripts/expirer-session.ts` | `stripe listen` affiche `checkout.session.expired` `[200]` ; la commande passe à `CANCELLED` et les places sont rendues |
+
+Sans le script, une session expire d'elle-même après 31 minutes.
+
+### Captures
+
+| Paiement dans le Dashboard Stripe, avec `orderId` dans les métadonnées | `stripe listen` avec des réponses `[200]` | Commande payée dans l'administration |
+|---|---|---|
+| ![Dashboard](docs/captures/paiement-dashboard-orderid.png) | ![stripe listen](docs/captures/paiement-stripe-listen-200.png) | ![Commande payée](docs/captures/paiement-commande-payee.png) |
