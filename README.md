@@ -24,12 +24,52 @@ Projet de session — 420-951-MA Applications Web transactionnelles, groupe 2560
 
 Next.js (App Router) · TypeScript · Tailwind CSS · Prisma 7 · PostgreSQL (Neon) · Clerk · Stripe
 
-## Démarrer en local
+## Installation et démarrage
 
-1. `npm install`
-2. Copier `.env.example` en `.env` et remplir les valeurs (jamais commité)
-3. `npx prisma migrate dev` puis `npx prisma generate`
-4. `npm run dev`, puis ouvrir http://localhost:3000
+Prérequis : Node.js 20 ou plus récent, Git, un compte Stripe en mode test, une base PostgreSQL (par exemple Neon) et le [CLI Stripe](https://docs.stripe.com/stripe-cli).
+
+```bash
+git clone https://github.com/NjGuitlab/formatech.git
+cd formatech
+npm install
+cp .env.example .env
+```
+
+Remplir `.env` (ce fichier n'est jamais commité) :
+
+| Variable | Valeur |
+|---|---|
+| `DATABASE_URL` | Adresse de la base (connexion avec pool, Neon) |
+| `DATABASE_URL_UNPOOLED` | Adresse de la base sans pool (utilisée par les migrations) |
+| `STRIPE_SECRET_KEY` | Clé secrète **de test** du Dashboard Stripe (Développeurs → Clés API), elle commence par `sk_test_` ; une clé `sk_live_` est refusée au démarrage |
+| `STRIPE_WEBHOOK_SECRET` | Le secret `whsec_…` affiché par `stripe listen` (voir la section Paiement) |
+| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` |
+
+Créer les tables, générer le client Prisma et charger les données de départ :
+
+```bash
+npx prisma migrate deploy
+npx prisma generate
+npx prisma db seed
+```
+
+Lancer l'application :
+
+```bash
+npm run dev
+```
+
+Puis ouvrir http://localhost:3000.
+
+**Comptes de test** (menu « Compte de démonstration » de l'en-tête) : `client@exemple.ca` (client) et `admin@exemple.ca` (administrateur). Il n'y a pas de mot de passe : l'authentification est simulée pour la démonstration.
+
+**Vérifier le projet :**
+
+```bash
+npm run lint
+npm test
+npm run build
+```
 
 ## Preuve de concurrence
 
