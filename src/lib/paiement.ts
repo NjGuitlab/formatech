@@ -54,6 +54,7 @@ export function parametresCheckout(
     customer_email: courriel,
     client_reference_id: commande.id, // relie la session à NOTRE commande
     metadata: { orderId: commande.id }, // relu par le webhook
+    payment_intent_data: { metadata: { orderId: commande.id } },
     expires_at: Math.floor(maintenant / 1000) + EXPIRATION_SECONDES, // en SECONDES
     success_url: `${urlApp}/paiement/succes?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${urlApp}/paiement/annule?commande=${commande.id}`,
