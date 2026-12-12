@@ -24,12 +24,52 @@ Projet de session — 420-951-MA Applications Web transactionnelles, groupe 2560
 
 Next.js (App Router) · TypeScript · Tailwind CSS · Prisma 7 · PostgreSQL (Neon) · Clerk · Stripe
 
-## Démarrer en local
+## Installation et démarrage
 
-1. `npm install`
-2. Copier `.env.example` en `.env` et remplir les valeurs (jamais commité)
-3. `npx prisma migrate dev` puis `npx prisma generate`
-4. `npm run dev`, puis ouvrir http://localhost:3000
+Prérequis : Node.js 20 ou plus récent, Git, un compte Stripe en mode test, une base PostgreSQL (par exemple Neon) et le [CLI Stripe](https://docs.stripe.com/stripe-cli).
+
+```bash
+git clone https://github.com/NjGuitlab/formatech.git
+cd formatech
+npm install
+cp .env.example .env
+```
+
+Remplir `.env` (ce fichier n'est jamais commité) :
+
+| Variable | Valeur |
+|---|---|
+| `DATABASE_URL` | Adresse de la base (connexion avec pool, Neon) |
+| `DATABASE_URL_UNPOOLED` | Adresse de la base sans pool (utilisée par les migrations) |
+| `STRIPE_SECRET_KEY` | Clé secrète **de test** du Dashboard Stripe (Développeurs → Clés API), elle commence par `sk_test_` ; une clé `sk_live_` est refusée au démarrage |
+| `STRIPE_WEBHOOK_SECRET` | Le secret `whsec_…` affiché par `stripe listen` (voir la section Paiement) |
+| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` |
+
+Créer les tables, générer le client Prisma et charger les données de départ :
+
+```bash
+npx prisma migrate deploy
+npx prisma generate
+npx prisma db seed
+```
+
+Lancer l'application :
+
+```bash
+npm run dev
+```
+
+Puis ouvrir http://localhost:3000.
+
+**Comptes de test** (menu « Compte de démonstration » de l'en-tête) : `client@exemple.ca` (client) et `admin@exemple.ca` (administrateur). Il n'y a pas de mot de passe : l'authentification est simulée pour la démonstration.
+
+**Vérifier le projet :**
+
+```bash
+npm run lint
+npm test
+npm run build
+```
 
 ## Preuve de concurrence
 
@@ -142,3 +182,62 @@ L'en-tête `X-Powered-By: Next.js` est retiré (`poweredByHeader: false`) pour n
 - `effect` (élevée, ReDoS) : risque accepté. La faille est dans le CLI Prisma (`migrate`, `generate`, `seed`), qui ne s'exécute jamais dans le site et ne reçoit aucune donnée d'utilisateur. Elle apparaît aussi avec `--omit=dev` parce que `@prisma/client` déclare le CLI comme *peer dependency*. La seule correction proposée (`npm audit fix --force`) ramènerait Prisma 7 en version 6 et casserait le projet. À revoir dès qu'une version corrigée de Prisma sort.
 
 ![npm audit](docs/captures/t19-npm-audit.png)
+
+## Paiement
+
+Le parcours payé est le **paiement unique** : panier → commande `PENDING` → Stripe Checkout → webhook. Le modèle de FormaTech est hybride (achat à l'unité et abonnement Premium mensuel) : l'abonnement est modélisé (`Plan`, `Subscription`, `SubscriptionStatus`) et présenté sur la page Tarifs ; la souscription avec Stripe est prévue plus tard (US-09).
+
+### Recevoir les webhooks en local
+
+Dans un deuxième terminal, `npm run dev` restant lancé dans le premier :
+
+```bash
+stripe login
+stripe listen --forward-to localhost:3000/api/webhooks/stripe
+```
+
+`stripe listen` affiche au démarrage une ligne `Your webhook signing secret is whsec_…`. Copier cette valeur dans `.env`, dans `STRIPE_WEBHOOK_SECRET`, puis **redémarrer** `npm run dev` pour qu'elle soit prise en compte. Laisser `stripe listen` ouvert pendant tous les tests : chaque événement reçu s'y affiche, avec la réponse de notre route (`[200]`).
+
+Sans le CLI Stripe, `npx tsx scripts/simuler-webhook.ts` envoie un événement signé avec le secret du `.env` (options `--fausse-signature`, `--montant 1`, `--fois 3`).
+
+### Scénario de paiement
+
+Sur la page Stripe, choisir la devise **CAD** si une autre devise est proposée. Date d'expiration : n'importe quelle date future ; code de sécurité : n'importe quels 3 chiffres.
+
+| Cas | Comment | Résultat attendu |
+|---|---|---|
+| **Paiement réussi** | Récapitulatif → « Payer » → carte `4242 4242 4242 4242` | `stripe listen` affiche `checkout.session.completed` `[200]` ; la page de succès indique que la commande est confirmée ; la commande est `PAID` dans Mon compte et dans l'administration |
+| **Carte refusée** | « Payer » → carte `4000 0000 0000 9995` | Stripe refuse la carte et affiche un message ; aucun montant n'est prélevé ; la commande reste `PENDING` et les places restent réservées jusqu'à l'expiration |
+| **Abandon** | « Payer » → flèche « ← » en haut de la page Stripe | Page « Paiement non finalisé » : aucun montant prélevé, heure limite de réservation, bouton « Reprendre le paiement » ; la commande reste `PENDING` |
+| **Expiration** | Créer une commande en attente (« Payer », puis « ← »), puis lancer `npx tsx scripts/expirer-session.ts` | `stripe listen` affiche `checkout.session.expired` `[200]` ; la commande passe à `CANCELLED` et les places sont rendues |
+
+Sans le script, une session expire d'elle-même après 31 minutes.
+
+### Captures
+
+| Paiement dans le Dashboard Stripe, avec `orderId` dans les métadonnées | `stripe listen` avec des réponses `[200]` | Commande payée dans l'administration |
+|---|---|---|
+| ![Dashboard](docs/captures/paiement-dashboard-orderid.png) | ![stripe listen](docs/captures/paiement-stripe-listen-200.png) | ![Commande payée](docs/captures/paiement-commande-payee.png) |
+
+
+## Cycle de vie d'une commande
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : « Payer » — creerCommande réserve les places
+    PENDING --> PAID : webhook checkout.session.completed (signature vérifiée)
+    PENDING --> CANCELLED : webhook checkout.session.expired, ou échec de Stripe (compensation)
+    PAID --> [*]
+    CANCELLED --> [*]
+```
+
+| De | Vers | Événement | Où dans le code |
+|---|---|---|---|
+| — | `PENDING` | Le client clique sur « Payer » : commande et lignes créées, places et créneau réservés | `creerCommande`, dans une transaction |
+| `PENDING` | `PAID` | Stripe envoie `checkout.session.completed` (ou `async_payment_succeeded`), signature vérifiée, montant et devise contrôlés | `src/lib/webhooks.ts`, dans une transaction avec `WebhookEvent` |
+| `PENDING` | `CANCELLED` | Stripe envoie `checkout.session.expired`, ou la création de la session Stripe échoue | `libererCommande` (places et créneau rendus) |
+| `PENDING` | `PENDING` | Carte refusée, abandon, montant reçu incohérent : rien ne change | — |
+
+**Une commande `PAID` ne revient jamais à `PENDING` ni à `CANCELLED`** : chaque changement d'état est un `updateMany` dont le `where` exige `status: "PENDING"`. Un événement `expired` arrivé après le paiement ne modifie donc rien. Un même événement reçu deux fois n'est traité qu'une fois (identifiant enregistré dans `WebhookEvent`).
+
+Les statuts `FAILED`, `PARTIALLY_REFUNDED` et `REFUNDED` existent dans le schéma pour les remboursements (US-14), hors du périmètre de ce laboratoire.

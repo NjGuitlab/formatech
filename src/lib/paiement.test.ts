@@ -25,6 +25,7 @@ describe("parametresCheckout", () => {
     const p = parametresCheckout(examen, "client@exemple.ca", "http://localhost:3000", MAINTENANT);
     expect(p.client_reference_id).toBe(examen.id);
     expect(p.metadata?.orderId).toBe(examen.id);
+    expect(p.payment_intent_data?.metadata?.orderId).toBe(examen.id);
     expect(p.success_url).toContain("{CHECKOUT_SESSION_ID}");
     expect(p.cancel_url).toContain(`commande=${examen.id}`);
   });
