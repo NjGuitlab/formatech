@@ -21,6 +21,7 @@ export async function traiterEvenement(prisma: PrismaClient, evenement: Stripe.E
                 case "checkout.session.async_payment_succeeded":
                     return confirmerPaiement(tx, evenement.data.object);
                 case "checkout.session.expired":
+                case "checkout.session.async_payment_failed": // paiement différé refusé : on rend les places
                     return expirerSession(tx, evenement.data.object);
                 default:
                     return `ignoré (${evenement.type})`; // un type non traité reçoit quand même 200
@@ -130,12 +131,12 @@ async function donnerAcces(tx: Tx, userId: string, orderId: string) {
     }
 }
 
-// ------------------- Fonction : session expirée ----------------------------//
+// -------- Fonction : session expirée ou paiement différé refusé ------------//
 async function expirerSession(tx: Tx, session: Stripe.Checkout.Session): Promise<string> {
     const orderId = idDeLaCommande(session);
     if (!orderId) return "ignoré : session sans commande FormaTech";
 
-  // Même fonction que la compensation (annulerCommande), mais DANS notre transaction    
+    // Même fonction que la compensation (annulerCommande), mais DANS notre transaction    
     const liberee = await libererCommande(tx, orderId);
     return liberee ? "commande annulée, places rendues" : "rien à faire (déjà payée ou annulée)";
 }
