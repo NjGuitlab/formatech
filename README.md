@@ -218,3 +218,26 @@ Sans le script, une session expire d'elle-même après 31 minutes.
 | Paiement dans le Dashboard Stripe, avec `orderId` dans les métadonnées | `stripe listen` avec des réponses `[200]` | Commande payée dans l'administration |
 |---|---|---|
 | ![Dashboard](docs/captures/paiement-dashboard-orderid.png) | ![stripe listen](docs/captures/paiement-stripe-listen-200.png) | ![Commande payée](docs/captures/paiement-commande-payee.png) |
+
+
+## Cycle de vie d'une commande
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : « Payer » — creerCommande réserve les places
+    PENDING --> PAID : webhook checkout.session.completed (signature vérifiée)
+    PENDING --> CANCELLED : webhook checkout.session.expired, ou échec de Stripe (compensation)
+    PAID --> [*]
+    CANCELLED --> [*]
+```
+
+| De | Vers | Événement | Où dans le code |
+|---|---|---|---|
+| — | `PENDING` | Le client clique sur « Payer » : commande et lignes créées, places et créneau réservés | `creerCommande`, dans une transaction |
+| `PENDING` | `PAID` | Stripe envoie `checkout.session.completed` (ou `async_payment_succeeded`), signature vérifiée, montant et devise contrôlés | `src/lib/webhooks.ts`, dans une transaction avec `WebhookEvent` |
+| `PENDING` | `CANCELLED` | Stripe envoie `checkout.session.expired`, ou la création de la session Stripe échoue | `libererCommande` (places et créneau rendus) |
+| `PENDING` | `PENDING` | Carte refusée, abandon, montant reçu incohérent : rien ne change | — |
+
+**Une commande `PAID` ne revient jamais à `PENDING` ni à `CANCELLED`** : chaque changement d'état est un `updateMany` dont le `where` exige `status: "PENDING"`. Un événement `expired` arrivé après le paiement ne modifie donc rien. Un même événement reçu deux fois n'est traité qu'une fois (identifiant enregistré dans `WebhookEvent`).
+
+Les statuts `FAILED`, `PARTIALLY_REFUNDED` et `REFUNDED` existent dans le schéma pour les remboursements (US-14), hors du périmètre de ce laboratoire.
